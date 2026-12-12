@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DeterminateSystems/nix-installer-action@v16
+      - run: sudo apt-get install -y shellcheck
+      - run: bin/setup check
+
+  # Install the work profile twice per distro; the second run must also succeed.
+  install:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:24.04", "debian:stable", "fedora:latest"]
+    container: ${{ matrix.image }}
+    env:
+      SETUP_GIT_NAME: CI
+      SETUP_GIT_EMAIL: ci@example.com
+    steps:
+      - name: Install git
+        run: |
+          if command -v apt-get; then apt-get update -qq && apt-get install -y -qq git curl ca-certificates xz-utils sudo procps
+          else dnf install -y -q git curl xz sudo procps-ng findutils; fi
+      - uses: actions/checkout@v4
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: First run
+        run: bin/setup install --profile work --yes --no-gui
+      - name: Second run
+        run: bin/setup install --profile work --yes --no-gui

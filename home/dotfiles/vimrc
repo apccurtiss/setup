@@ -1,0 +1,8 @@
+" Managed by ~/.setup (home/dotfiles/vimrc)
+
+" Load Vim defaults
+unlet! skip_defaults_vim
+source $VIMRUNTIME/defaults.vim
+
+" Personal settings
+set nu

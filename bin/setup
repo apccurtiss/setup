@@ -1,0 +1,364 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SETUP_DIR="${SETUP_DIR:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)}"
+export SETUP_DIR
+
+# shellcheck source=lib/common.sh
+. "$SETUP_DIR/lib/common.sh"
+# shellcheck source=lib/phases.sh
+. "$SETUP_DIR/lib/phases.sh"
+
+FAILED=()
+
+run_phase() {
+  local name="$1" rc
+  shift
+  step "$name"
+  set +e
+  (
+    set -e
+    "$@"
+  )
+  rc=$?
+  set -e
+  if [ "$rc" -ne 0 ]; then
+    warn "$name failed (exit $rc)"
+    FAILED+=("$name")
+  fi
+}
+
+usage() {
+  cat <<'EOF'
+Usage: setup <command> [options]
+
+  install   First-time setup: system packages, Nix, Home Manager, identity, secrets
+            --profile <work|full>  --yes (no prompts)  --no-gui  --skip-secrets
+  apply     Apply the current checkout to this machine
+  update    Pull the latest stable config, then apply it
+  status    Local edits, sync with the remote, and drift from managed state
+            --notify  only send a desktop notification if behind (for the timer)
+  audit     List installed software the repo doesn't track
+  check     Lint scripts and evaluate both profiles without applying
+  promote   Fast-forward the remote 'stable' branch to HEAD (after a successful apply)
+  upgrade   Bump pinned versions (flake inputs, Flatpaks, system packages), then apply
+  secrets   (Re)run the 1Password setup (full profile)
+  identity  (Re)set this machine's git name and email
+EOF
+}
+
+parse_common() {
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --profile) PROFILE="${2:?--profile needs a value}"; shift ;;
+      --profile=*) PROFILE="${1#*=}" ;;
+      --yes | -y) YES=1 ;;
+      --no-gui) export SETUP_GUI=0 ;;
+      --gui) export SETUP_GUI=1 ;;
+      --skip-secrets) SKIP_SECRETS=1 ;;
+      --notify) NOTIFY=1 ;;
+      -h | --help) usage; exit 0 ;;
+      *) die "unknown option: $1" ;;
+    esac
+    shift
+  done
+}
+
+require_clean() {
+  if [ -n "$(git_s status --porcelain)" ]; then
+    git_s status --short
+    die "$SETUP_DIR has uncommitted changes. Commit and push them (or stash them) first."
+  fi
+}
+
+has_origin() { git_s remote get-url origin >/dev/null 2>&1; }
+
+cmd_install() {
+  SKIP_SECRETS=0
+  parse_common "$@"
+  if [ -z "${PROFILE:-}" ] && [ -f "$MACHINE_ENV" ]; then load_profile; fi
+  if [ -z "${PROFILE:-}" ]; then
+    interactive || die "--profile is required when not running interactively"
+    PROFILE="$(ask "Profile (work or full)" work)"
+  fi
+  case "$PROFILE" in work | full) ;; *) die "unknown profile: $PROFILE" ;; esac
+  detect_host
+  save_profile
+  start_log install
+  step "Setup ($PROFILE)"
+  print_host
+  if git_s rev-parse --git-dir >/dev/null 2>&1; then
+    git_s config core.hooksPath .githooks
+  fi
+
+  run_phase "System packages" phase_system
+  run_phase "Nix" phase_nix
+  run_phase "Home Manager" phase_home
+  run_phase "Identity" phase_identity
+  if [ "$SKIP_SECRETS" = 1 ]; then
+    note "Secrets skipped: run 'setup secrets' when ready"
+  else
+    run_phase "Secrets" phase_secrets
+  fi
+  print_summary 1
+}
+
+cmd_apply() {
+  parse_common "$@"
+  detect_host
+  load_profile
+  start_log apply
+  print_host
+  run_phase "System packages" phase_system
+  run_phase "Home Manager" phase_home
+  run_phase "Identity" phase_identity
+  print_summary 0
+}
+
+cmd_update() {
+  parse_common "$@"
+  has_origin || die "no 'origin' remote configured"
+  require_clean
+  local before
+  before="$(git_s rev-parse HEAD)"
+  step "Pulling stable"
+  git_s fetch --quiet origin
+  if ! git_s merge --ff-only --quiet origin/stable; then
+    die "this checkout has commits that aren't on stable. Push and promote them, or rebase onto origin/stable."
+  fi
+  if [ "$before" = "$(git_s rev-parse HEAD)" ]; then
+    info "already up to date"
+  else
+    git_s log --oneline "$before..HEAD" | sed 's/^/    /'
+  fi
+  cmd_apply "$@"
+}
+
+check_links() {
+  local gen l rel target
+  for gen in "$HOME/.local/state/home-manager/gcroots/current-home" \
+    "/nix/var/nix/gcroots/per-user/$USER/current-home"; do
+    [ -d "$gen/home-files" ] && break
+  done
+  [ -d "$gen/home-files" ] || return 0
+  while IFS= read -r -d '' l; do
+    rel="${l#"$gen/home-files/"}"
+    target="$(readlink -f "$l")"
+    case "$target" in
+      "$SETUP_DIR"/*)
+        if [ ! -L "$HOME/$rel" ]; then
+          warn "$HOME/$rel is no longer linked to the repo (the app replaced the link)."
+          info "  Copy its contents into ${target#"$SETUP_DIR"/}, delete it, and run 'setup apply'."
+        fi
+        ;;
+    esac
+  done < <(find "$gen/home-files/" -type l -print0)
+
+  local d
+  for d in "$HOME/.claude/skills"/*/; do
+    [ -d "$d" ] || continue
+    d="${d%/}"
+    [ "$(basename "$d")" = synced ] && continue
+    if [ ! -L "$d" ]; then
+      warn "skill '$(basename "$d")' isn't tracked. Move it to $SETUP_DIR/ai/skills/, git add it, and run 'setup apply'."
+    fi
+  done
+}
+
+cmd_status() {
+  NOTIFY=0
+  parse_common "$@"
+  local behind=0
+  if has_origin; then
+    if git_s fetch --quiet origin 2>/dev/null; then
+      behind="$(git_s rev-list --count HEAD..origin/stable 2>/dev/null || echo 0)"
+    else
+      [ "$NOTIFY" = 1 ] || warn "couldn't fetch from origin; showing cached remote state"
+    fi
+  fi
+
+  if [ "$NOTIFY" = 1 ]; then
+    if [ "$behind" -gt 0 ] && command -v notify-send >/dev/null; then
+      notify-send "Setup config updates" "$behind new change(s) on stable. Run: setup update"
+    fi
+    return 0
+  fi
+
+  step "Repo ($SETUP_DIR)"
+  local changes
+  changes="$(git_s status --short)"
+  if [ -n "$changes" ]; then
+    info "uncommitted changes:"
+    printf '%s\n' "$changes" | sed 's/^/      /'
+  else
+    info "no uncommitted changes"
+  fi
+  if has_origin; then
+    local unpushed unpromoted
+    unpushed="$(git_s rev-list --count origin/main..HEAD 2>/dev/null || echo '?')"
+    unpromoted="$(git_s rev-list --count origin/stable..origin/main 2>/dev/null || echo '?')"
+    info "behind stable: $behind    unpushed commits: $unpushed    on main but not stable: $unpromoted"
+  else
+    info "no 'origin' remote configured"
+  fi
+  if [ -f "$APPLIED_FILE" ] && [ "$(cat "$APPLIED_FILE")" != "$(worktree_hash)" ]; then
+    info "the checkout has changed since the last apply: run 'setup apply'"
+  fi
+
+  step "Managed files"
+  check_links
+  info "done"
+}
+
+cmd_audit() {
+  export LC_ALL=C
+  parse_common "$@"
+  detect_host
+  local profiles="work full" managed
+  if [ -f "$MACHINE_ENV" ]; then load_profile; profiles="$(profile_chain)"; fi
+  # shellcheck disable=SC2086
+  managed="$(managed_packages $profiles | sort -u)"
+
+  step "System packages installed by hand, not tracked"
+  local manual
+  case "$PKG" in
+    apt)
+      manual="$(apt-mark showmanual | sort -u)"
+      if [ -r /var/log/installer/initial-status.gz ]; then
+        manual="$(comm -23 <(printf '%s\n' "$manual") \
+          <(gzip -dc /var/log/installer/initial-status.gz | sed -n 's/^Package: //p' | sort -u))"
+      fi
+      # Drop the base system (essential, required, important, standard priority).
+      manual="$(comm -23 <(printf '%s\n' "$manual") <(dpkg-query -W \
+        -f='${binary:Package} ${Package} ${Priority} ${Essential}\n' |
+        awk '$3 ~ /^(required|important|standard)$/ || $4 == "yes" { print $1; print $2 }' | sort -u))"
+      ;;
+    dnf) manual="$(dnf repoquery --userinstalled --qf '%{name}\n' 2>/dev/null | sort -u)" ;;
+  esac
+  comm -23 <(printf '%s\n' "$manual") <(printf '%s\n' "$managed") | grep -v -E '^(linux-|lib)' | sed 's/^/    /' || true
+  info "(kernel and lib* packages hidden)"
+
+  if command -v flatpak >/dev/null; then
+    step "Flatpaks not declared"
+    local declared p
+    declared="$(for p in $profiles; do
+      SETUP_GUI=1 nix eval --impure --json \
+        "$SETUP_DIR#homeConfigurations.$p.config.services.flatpak.packages" \
+        --apply 'map (x: if builtins.isString x then x else x.appId)' 2>/dev/null |
+        tr -d '[]"' | tr ',' '\n'
+    done | sort -u)"
+    comm -23 <(flatpak list --app --columns=application | sort -u) <(printf '%s\n' "$declared") | sed 's/^/    /' || true
+  fi
+
+  if command -v snap >/dev/null; then
+    step "Snaps (not managed by this repo)"
+    snap list 2>/dev/null | awk 'NR > 1 { print $1 }' |
+      grep -v -E '^(bare|core[0-9]*|snapd|snapd-desktop-integration|gnome-.*|gtk-common-themes|mesa-.*|snap-store|firmware-updater|desktop-security-center|prompting-client|hwctl|icon-theme-.*)$' |
+      sed 's/^/    /' || true
+  fi
+
+  step "Executables in /usr/local/bin and ~/.local/bin"
+  find /usr/local/bin "$HOME/.local/bin" -maxdepth 1 \( -type f -o -type l \) 2>/dev/null |
+    while read -r f; do
+      case "$(readlink -f "$f")" in /nix/store/*) ;; *) echo "    $f" ;; esac
+    done
+
+  step "Dotfiles that may need moving into the repo"
+  for f in .gitconfig .vimrc .zshrc .bashrc .ssh/config; do
+    if [ -f "$HOME/$f" ] && [ ! -L "$HOME/$f" ]; then echo "    ~/$f"; fi
+  done
+}
+
+cmd_check() {
+  parse_common "$@"
+  local rc=0 p
+  step "Shell scripts"
+  sh -n "$SETUP_DIR/init.sh" || rc=1
+  if command -v shellcheck >/dev/null; then
+    local scripts=()
+    mapfile -t scripts < <(cd "$SETUP_DIR" && find packages -name '*.sh')
+    (cd "$SETUP_DIR" && shellcheck -x init.sh bin/setup lib/*.sh .githooks/pre-commit "${scripts[@]}") || rc=1
+  else
+    warn "shellcheck not installed; skipping lint"
+  fi
+  step "Nix evaluation"
+  nix_available || die "Nix is not installed"
+  warn_untracked
+  for p in work full; do
+    for gui in 0 1; do
+      if SETUP_USER="$USER" SETUP_HOME="$HOME" SETUP_GUI="$gui" \
+        nix eval --impure --raw "$SETUP_DIR#homeConfigurations.$p.activationPackage.drvPath" >/dev/null; then
+        info "$p (gui=$gui): ok"
+      else
+        rc=1
+      fi
+    done
+  done
+  return "$rc"
+}
+
+cmd_promote() {
+  parse_common "$@"
+  has_origin || die "no 'origin' remote configured"
+  require_clean
+  local tree
+  tree="$(git_s rev-parse 'HEAD^{tree}')"
+  if [ ! -f "$APPLIED_FILE" ] || [ "$(cat "$APPLIED_FILE")" != "$tree" ]; then
+    die "HEAD hasn't been applied on this machine yet. Run 'setup apply' first."
+  fi
+  git_s fetch --quiet origin
+  git_s merge-base --is-ancestor HEAD origin/main ||
+    die "HEAD isn't on origin/main yet. Push it first: git push origin main"
+  git_s push origin HEAD:stable
+  info "stable is now at $(git_s rev-parse --short HEAD). Other devices: setup update"
+}
+
+cmd_upgrade() {
+  parse_common "$@"
+  require_clean
+  detect_host
+  load_profile
+  start_log upgrade
+  print_host
+  step "Updating flake inputs"
+  nix_available || die "Nix is not installed"
+  nix flake update --flake "$SETUP_DIR"
+  run_phase "System packages" upgrade_system
+  run_phase "Home Manager" phase_home
+  if [ "$GUI" = 1 ] && command -v flatpak >/dev/null; then
+    run_phase "Flatpak" flatpak update --user -y --noninteractive
+  fi
+  if [ -n "$(git_s status --porcelain flake.lock)" ]; then
+    git_s diff --stat flake.lock | sed 's/^/    /'
+    note "flake.lock changed. Check that your tools work, then commit, push, and run 'setup promote'."
+  fi
+  print_summary 0
+}
+
+cmd_secrets() {
+  parse_common "$@"
+  detect_host
+  load_profile
+  start_log secrets
+  run_phase "Secrets" phase_secrets
+  print_summary 0
+}
+
+cmd_identity() {
+  parse_common "$@"
+  run_phase "Identity" phase_identity --force
+  print_summary 0
+}
+
+main() {
+  local cmd="${1:-help}"
+  [ "$#" -gt 0 ] && shift
+  case "$cmd" in
+    install | apply | update | status | audit | check | promote | upgrade | secrets | identity)
+      "cmd_$cmd" "$@" ;;
+    help | -h | --help) usage ;;
+    *) usage >&2; exit 2 ;;
+  esac
+}
+
+main "$@"

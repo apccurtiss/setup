@@ -1,0 +1,7 @@
+{
+  "model": "opus",
+  "theme": "auto",
+  "env": {
+    "DISABLE_AUTOUPDATER": "1"
+  }
+}

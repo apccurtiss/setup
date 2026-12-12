@@ -1,0 +1,2 @@
+# Shown in the install summary.
+# Lines starting with "[gui] " only appear on desktops.

@@ -1,0 +1,7 @@
+# System packages (Debian/Ubuntu) for the work profile and up.
+# Prefer Home Manager; list here only what it cannot manage. See AGENTS.md "Exceptions".
+zsh         # login shell binary must be in /etc/shells
+git
+curl
+ca-certificates
+gnupg       # third-party repo keys
