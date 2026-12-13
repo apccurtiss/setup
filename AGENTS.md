@@ -8,6 +8,7 @@ Design spec for `~/.setup`. For routine tasks (track/untrack software, push, upd
 - `bin/setup` (bash, with `lib/`) runs the install phases: system packages → Nix → `home-manager switch --impure` → git identity → secrets (`full` only) → summary checklist. Every phase must be idempotent.
 - Before any phase, the CLI symlinks itself to `~/.local/bin/setup` (`link_cli`), so `setup` works even when a later phase fails. Don't move it into Home Manager.
 - No per-host config. Distro, arch, WSL, and desktop session are detected at runtime and passed to Home Manager as env vars (hence `--impure`). `home/gui.nix` only loads when a desktop is detected.
+- Flatpaks install in the background after `setup apply` returns (`flatpak-managed-install` user service; `journalctl --user -u flatpak-managed-install -f` to watch).
 - Nix only sees git-tracked files: `git add` new files before `setup check`/`apply`.
 
 ## Never commit
