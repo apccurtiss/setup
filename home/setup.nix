@@ -1,13 +1,13 @@
 # The `setup` CLI and the daily "config is behind" check.
 { config, lib, pkgs, host, ... }:
 let
-  # Runs the script from the checkout, so CLI edits apply without a rebuild.
+  # For the timer. Interactive use goes through ~/.local/bin/setup, a symlink
+  # the CLI creates itself (link_cli) so it exists even if Home Manager fails.
   setup = pkgs.writeShellScriptBin "setup" ''
     exec ${host.setupDir}/bin/setup "$@"
   '';
 in
 {
-  home.packages = [ setup ];
   home.sessionVariables.SETUP_DIR = host.setupDir;
 
   systemd.user.services.setup-check = lib.mkIf host.gui {

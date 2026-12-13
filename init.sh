@@ -1,7 +1,7 @@
 #!/bin/sh
 main() {
   set -eu
-  repo="${SETUP_REPO:-https://github.com/CHANGEME/setup.git}"
+  repo="${SETUP_REPO:-https://github.com/apccurtiss/setup.git}"
   dir="${SETUP_DIR:-$HOME/.setup}"
 
   sudo=""

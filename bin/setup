@@ -87,6 +87,7 @@ cmd_install() {
   start_log install
   step "Setup ($PROFILE)"
   print_host
+  link_cli
   if git_s rev-parse --git-dir >/dev/null 2>&1; then
     git_s config core.hooksPath .githooks
   fi
@@ -109,6 +110,7 @@ cmd_apply() {
   load_profile
   start_log apply
   print_host
+  link_cli
   run_phase "System packages" phase_system
   run_phase "Home Manager" phase_home
   run_phase "Identity" phase_identity

@@ -1,6 +1,19 @@
 # shellcheck shell=bash
 # Install phases. Each is idempotent: it checks state before acting.
 
+# --- CLI ---------------------------------------------------------------------
+
+link_cli() {
+  local bin="$HOME/.local/bin/setup"
+  [ "$(readlink "$bin" 2>/dev/null)" = "$SETUP_DIR/bin/setup" ] && return 0
+  mkdir -p "$(dirname "$bin")"
+  ln -sfn "$SETUP_DIR/bin/setup" "$bin"
+  case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) note "Open a new shell to put 'setup' on your PATH (or run $bin)." ;;
+  esac
+}
+
 # --- System packages ---------------------------------------------------------
 
 read_list() { sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$1"; }
@@ -298,7 +311,7 @@ print_summary() {
   if [ "${#FAILED[@]}" -eq 0 ]; then
     info "All phases succeeded."
   else
-    warn "failed phases: ${FAILED[*]} (see the log)"
+    warn "failed phases: ${FAILED[*]} (see the log). Fix the cause, then rerun the same 'setup' command."
   fi
   if [ -s "$RUN_NOTES" ]; then
     info "Notes:"
