@@ -31,6 +31,7 @@ Everything not in Home Manager must be listed here with its reason.
 | zsh (binary only) | system | work | Login shell must be in `/etc/shells`; config is in Home Manager |
 | Docker Engine | system (Docker repo) | work | Root daemon, `docker` group |
 | 1Password desktop + CLI | system (1Password repo) | full | Browser integration and system auth |
+| Tailscale | system (Tailscale repo) | full | Root daemon (`tailscaled`) |
 | Zoom | Flatpak | full (GUI) | nixpkgs build runs poorly outside NixOS |
 | Discord | Flatpak | full (GUI) | As above |
 | Blender | Flatpak | full (GUI) | Needs GPU; avoids nixGL wrapping |

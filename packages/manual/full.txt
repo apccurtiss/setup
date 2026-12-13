@@ -1,2 +1,3 @@
 # Shown in the install summary. Lines starting with "[gui] " only appear on desktops.
 [gui] Pair this device in Syncthing: http://127.0.0.1:8384
+Sign in to Tailscale: sudo tailscale up
