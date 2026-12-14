@@ -1,9 +1,11 @@
 # Personal profile: everything in `work` plus personal apps and accounts.
-{ config, lib, host, ... }:
+{ config, lib, pkgs, host, ... }:
 {
   imports = [ ./work.nix ];
 
   services.syncthing.enable = true;
+
+  home.packages = lib.optionals host.gui [ pkgs.krita ];
 
   # Launcher. Its settings UI writes settings.json, so that file is linked into the repo.
   programs.vicinae = lib.mkIf host.gui {

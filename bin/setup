@@ -95,6 +95,7 @@ cmd_install() {
   run_phase "System packages" phase_system
   run_phase "Nix" phase_nix
   run_phase "Home Manager" phase_home
+  run_phase "GPU drivers" gpu_setup
   run_phase "Identity" phase_identity
   if [ "$SKIP_SECRETS" = 1 ]; then
     note "Secrets skipped: run 'setup secrets' when ready"
@@ -113,6 +114,7 @@ cmd_apply() {
   link_cli
   run_phase "System packages" phase_system
   run_phase "Home Manager" phase_home
+  run_phase "GPU drivers" gpu_setup
   run_phase "Identity" phase_identity
   print_summary 0
 }
@@ -327,6 +329,7 @@ cmd_upgrade() {
   nix flake update --flake "$SETUP_DIR"
   run_phase "System packages" upgrade_system
   run_phase "Home Manager" phase_home
+  run_phase "GPU drivers" gpu_setup
   if [ "$GUI" = 1 ] && command -v flatpak >/dev/null; then
     run_phase "Flatpak" flatpak update --user -y --noninteractive
   fi

@@ -190,6 +190,23 @@ phase_home() {
   printf '%s\n' "$tree" >"$APPLIED_FILE"
 }
 
+# Home Manager's genericLinux target ships a root script that links the
+# drivers Nix GUI apps need to /run/opengl-driver. Rerun it when it changes.
+gpu_setup() {
+  local script pkg
+  [ "$SYSTEMD" = 1 ] || return 0 # needs systemd-tmpfiles; skips CI containers
+  script="$(readlink -f "$HOME/.nix-profile/bin/non-nixos-gpu-setup" 2>/dev/null)" || return 0
+  [ -x "$script" ] || return 0
+  pkg="$(dirname "$(dirname "$script")")"
+  if [ -e /run/opengl-driver ] &&
+    [ "$(readlink -f /etc/tmpfiles.d/non-nixos-gpu.conf)" = "$pkg/lib/tmpfiles.d/non-nixos-gpu.conf" ]; then
+    return 0
+  fi
+  [ "${SUDO[0]:-}" = false ] && die "GPU driver setup needs root or sudo"
+  info "linking GPU drivers for Nix apps"
+  "${SUDO[@]}" "$script"
+}
+
 # --- Identity ----------------------------------------------------------------
 
 phase_identity() {
