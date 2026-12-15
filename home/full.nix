@@ -5,7 +5,7 @@
 
   services.syncthing.enable = true;
 
-  home.packages = lib.optionals host.gui [ pkgs.krita ];
+  home.packages = lib.optionals host.gui [ pkgs.krita pkgs.obsidian ];
 
   # Launcher. Its settings UI writes settings.json, so that file is linked into the repo.
   programs.vicinae = lib.mkIf host.gui {
