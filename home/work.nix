@@ -23,6 +23,7 @@
     ansible
     gitleaks
     shellcheck
+    (python3.withPackages (ps: [ ps.pip ]))
   ];
 
   home.sessionPath = [ "$HOME/.local/bin" ];
