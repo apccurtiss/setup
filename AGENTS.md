@@ -37,6 +37,7 @@ Everything not in Home Manager must be listed here with its reason.
 | Tailscale | system (Tailscale repo) | full | Root daemon (`tailscaled`) |
 | Zoom | Flatpak | full (GUI) | nixpkgs build runs poorly outside NixOS |
 | Discord | Flatpak | full (GUI) | As above |
+| Signal | Flatpak | full (GUI) | Electron; runs poorly from Nix outside NixOS |
 | Blender | Flatpak | full (GUI) | Needs GPU; avoids nixGL wrapping |
 | Steam | Flatpak | full (GUI) | Avoids i386 system libraries |
 | KDE Plasma | not installed | n/a | Comes with the distro; only config is managed |

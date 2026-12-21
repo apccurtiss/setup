@@ -16,6 +16,7 @@
     ] ++ lib.optionals (host.profile == "full") [
       "us.zoom.Zoom"
       "com.discordapp.Discord"
+      "org.signal.Signal"
       "org.blender.Blender"
       "com.valvesoftware.Steam"
     ];
