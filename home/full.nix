@@ -5,7 +5,7 @@
 
   services.syncthing.enable = true;
 
-  home.packages = lib.optionals host.gui [ pkgs.krita pkgs.obsidian ];
+  home.packages = lib.optionals host.gui [ pkgs.krita pkgs.obsidian pkgs.darktable pkgs.inkscape ];
 
   # Launcher. Its settings UI writes settings.json, so that file is linked into the repo.
   programs.vicinae = lib.mkIf host.gui {
