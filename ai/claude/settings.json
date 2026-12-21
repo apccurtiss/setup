@@ -1,7 +1,8 @@
 {
-  "model": "opus",
-  "theme": "auto",
   "env": {
     "DISABLE_AUTOUPDATER": "1"
-  }
+  },
+  "model": "opus",
+  "theme": "auto",
+  "agentPushNotifEnabled": true
 }
