@@ -40,6 +40,10 @@ Key facts:
 
 **Untracking** is the reverse. Remove the entry, its config, and its exceptions-table row. Run `setup apply`. Home Manager and Flatpak remove it automatically; for system packages, uninstall it explicitly with `apt remove` or `dnf remove` after confirming with the user.
 
+## Trial a tool on this machine only
+
+When the user wants to try something without syncing it, add it to `~/.config/setup/local.nix` (a Home Manager module; create it if missing, with a comment per entry saying it's a trial) and run `setup apply`. Nothing there is committed, so there is no push step. To drop it, remove the entry and apply. To keep it, move it into the repo using "Track a new dependency" and remove it from `local.nix`.
+
 ## Push changes
 
 1. `cd ~/.setup && git status && git diff`. Summarize the changes for the user, including any from app UIs, and point out anything machine-specific that shouldn't sync.

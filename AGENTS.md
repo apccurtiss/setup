@@ -45,6 +45,16 @@ Everything not in Home Manager must be listed here with its reason.
 
 If VSCode misbehaves from Nix, fall back to Microsoft's system repo, not Flatpak.
 
+### Trying things out
+
+`~/.config/setup/local.nix`, if present, is a Home Manager module loaded on top of the profile (`localModule` in `flake.nix`). It lives with the other machine state, so it is never committed and never syncs. Use it to trial an app before deciding where it belongs:
+
+- **Try:** add it there (`home.packages`, `services.flatpak.packages`, anything a module can set), then `setup apply`.
+- **Drop:** delete it and `setup apply`; Home Manager and nix-flatpak remove what they stop managing.
+- **Keep:** move it into the repo per Tool placement, and push.
+
+It receives the same `host` and `pkgs` as the repo's modules. Being declared, its contents don't show up in `setup audit`.
+
 ## Config sync
 
 - **Hand-written config** (shell, git, editors): declared in Nix (`home/programs/`, `home/dotfiles/`). Read-only on disk.

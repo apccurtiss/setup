@@ -28,6 +28,12 @@
         wsl = env "SETUP_WSL" "0" == "1";
       };
 
+      # Machine-local trial module: never committed, so it never syncs.
+      # Absent in pure evaluation (SETUP_HOME unset) and on machines without one.
+      localModule =
+        let home = env "SETUP_HOME" ""; path = home + "/.config/setup/local.nix";
+        in if home != "" && builtins.pathExists path then [ (/. + path) ] else [ ];
+
       mkHome = profile: home-manager.lib.homeManagerConfiguration {
         pkgs = import nixpkgs {
           inherit system;
@@ -37,7 +43,7 @@
         modules = [
           nix-flatpak.homeManagerModules.nix-flatpak
           ./home/${profile}.nix
-        ];
+        ] ++ localModule;
       };
 
       forSystems = f: nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] f;
