@@ -207,6 +207,19 @@ gpu_setup() {
   "${SUDO[@]}" "$script"
 }
 
+# Ubuntu restricts unprivileged user namespaces to binaries with an AppArmor
+# profile allowing them; Nix's bwrap (used by buildFHSEnv apps) has none.
+phase_apparmor() {
+  local src="$SETUP_DIR/config/apparmor/nix-bwrap" dst=/etc/apparmor.d/nix-bwrap
+  [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] || return 0
+  command -v apparmor_parser >/dev/null || return 0
+  cmp -s "$src" "$dst" && return 0
+  [ "${SUDO[0]:-}" = false ] && die "AppArmor profile setup needs root or sudo"
+  info "installing AppArmor profile for Nix bubblewrap"
+  "${SUDO[@]}" install -m 644 "$src" "$dst"
+  "${SUDO[@]}" apparmor_parser -r "$dst"
+}
+
 # --- Identity ----------------------------------------------------------------
 
 phase_identity() {

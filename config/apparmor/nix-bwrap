@@ -1,0 +1,12 @@
+# Installed to /etc/apparmor.d/nix-bwrap by `setup` (phase_apparmor).
+# Ubuntu blocks unprivileged user namespaces unless a binary's AppArmor profile
+# allows them. It ships one for /usr/bin/bwrap, but Nix apps built with
+# buildFHSEnv use bwrap from the Nix store, so give that the same allowance.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile nix-bwrap /nix/store/*-bubblewrap-*/bin/bwrap flags=(unconfined) {
+  userns,
+
+  include if exists <local/nix-bwrap>
+}

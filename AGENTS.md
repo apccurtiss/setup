@@ -9,6 +9,7 @@ Design spec for `~/.setup`. For routine tasks (track/untrack software, push, upd
 - Before any phase, the CLI symlinks itself to `~/.local/bin/setup` (`link_cli`), so `setup` works even when a later phase fails. Don't move it into Home Manager.
 - No per-host config. Distro, arch, WSL, and desktop session are detected at runtime and passed to Home Manager as env vars (hence `--impure`). `home/gui.nix` only loads when a desktop is detected.
 - After Home Manager, `gpu_setup` runs its `non-nixos-gpu-setup` script with sudo when `/run/opengl-driver` is missing or stale, so Nix GUI apps can use the GPU.
+- `phase_apparmor` installs `config/apparmor/nix-bwrap` to `/etc/apparmor.d/` (with sudo) on systems that restrict unprivileged user namespaces (Ubuntu 24.04+), so Nix `buildFHSEnv` apps can run their bubblewrap sandbox. Other systems skip it.
 - Flatpaks install in the background after `setup apply` returns (`flatpak-managed-install` user service; `journalctl --user -u flatpak-managed-install -f` to watch).
 - Nix only sees git-tracked files: `git add` new files before `setup check`/`apply`.
 
